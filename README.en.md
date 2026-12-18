@@ -83,7 +83,7 @@ A separate-host, direct-DNS topology passed real DNS/MQTT and reconnection check
 
 ## Reconnection and offline operation
 
-The local DNS receiver supports the observed gateway/broker names `gw.bluettipower.com`, `gwpry.bluettipower.com`, `iotde.bluettipower.com` and `iot.bluettipower.com`, without an upstream DNS dependency. Supporting the historical generic broker alone is insufficient after a full reconnect.
+The local DNS receiver supports the observed gateway/broker names `gw.bluettipower.com`, `gwpry.bluettipower.com`, `iotde.bluettipower.com`, `iotus.bluettipower.com`, and `iot.bluettipower.com`, without an upstream DNS dependency. Supporting the historical generic broker alone is insufficient after a full reconnect.
 
 The returned routing address is `47.254.169.86`; the UPS-only router DNAT keeps the connection local. Keeping the original routing address also avoids leaving a private receiver address cached in the UPS when reverting to its original network path.
 
