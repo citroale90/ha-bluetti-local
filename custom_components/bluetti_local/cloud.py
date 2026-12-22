@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime, timezone
 import ipaddress
 import socket
+import time
 
 from .const import DEFAULT_PORT
 from .protocol import MAX_PACKET
@@ -35,7 +37,12 @@ async def open_broker(host):
     ips = [ipaddress.IPv4Address(row[4][0]) for row in rows]
     if not ips or any(not ip.is_global or ip.is_multicast for ip in ips):
         raise ValueError("Non-public broker")
-    return await asyncio.open_connection(str(ips[0]), DEFAULT_PORT, limit=MAX_PACKET)
+    reader, writer = await asyncio.open_connection(str(ips[0]), DEFAULT_PORT, limit=MAX_PACKET)
+    sock = writer.get_extra_info("socket")
+    if sock is not None:
+        with suppress(OSError):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return reader, writer
 
 
 async def read_frame(reader):
@@ -63,18 +70,34 @@ async def read_frame(reader):
 class CloudSession:
     """One fresh station connection. The local decoder always sees its reports."""
 
-    def __init__(self, host, station, status):
+    def __init__(
+        self,
+        host,
+        station,
+        status,
+        device=None,
+        on_connected: Callable[[], None] | None = None,
+        on_fallback: Callable[[], None] | None = None,
+        write_lock: asyncio.Lock | None = None,
+    ):
         self.host = host
         self.station = station
         self.status = status
+        self.device = device
+        self.on_connected = on_connected
+        self.on_fallback = on_fallback
+        self.write_lock = write_lock or asyncio.Lock()
         self.writer = self.reader_task = None
         self.pending = deque()
         self.timer = None
         self.closed = False
         self.connected = False
+        self._ping_sent_at: float | None = None
 
     def close(self):
         self.closed = True
+        self._ping_sent_at = None
+        self.status["cloud_server_ping_ms"] = None
         if self.timer:
             self.timer.cancel()
         if self.writer:
@@ -101,6 +124,10 @@ class CloudSession:
                 self.station.write(reply)
         finally:
             self.close()
+        if self.device is not None:
+            self.device.publish_updates()
+        if self.on_fallback:
+            self.on_fallback()
 
     def _arm_timeout(self):
         if self.timer:
@@ -126,9 +153,13 @@ class CloudSession:
                     if self.closed:
                         self.writer.close()
                         return
+                    if frame == b"\xc0\x00":
+                        self._ping_sent_at = time.monotonic()
                     self.writer.write(frame)
                     self.reader_task = asyncio.create_task(self._downstream(reader))
                 else:
+                    if frame == b"\xc0\x00":
+                        self._ping_sent_at = time.monotonic()
                     self.writer.write(frame)
                 self._arm_timeout()
                 await self.writer.drain()
@@ -141,9 +172,14 @@ class CloudSession:
                 frame = await read_frame(reader)
                 if self.closed:
                     return
+                if frame == b"\xd0\x00" and self._ping_sent_at is not None:
+                    self.status["cloud_server_ping_ms"] = round((time.monotonic() - self._ping_sent_at) * 1000, 1)
+                    self._ping_sent_at = None
                 if frame[0] >> 4 == 3 and self.connected:
                     self.status["publications"] += 1
                     self.status["last_publication"] = datetime.now(timezone.utc).isoformat()
+                    if self.device is not None:
+                        self.device.notify_cloud_activity()
                 else:
                     if not self.pending:
                         raise ValueError("Unsolicited response")
@@ -156,9 +192,14 @@ class CloudSession:
                     if frame == b"\x20\x02\x00\x00":
                         self.connected = True
                         self.status["state"] = "connected"
+                        if self.device is not None:
+                            self.device.publish_updates()
+                        if self.on_connected:
+                            self.on_connected()
                     self.pending.popleft()
                     self._arm_timeout()
-                self.station.write(frame)
-                await asyncio.wait_for(self.station.drain(), TIMEOUT)
+                async with self.write_lock:
+                    self.station.write(frame)
+                    await asyncio.wait_for(self.station.drain(), TIMEOUT)
         except (OSError, EOFError, ValueError, TimeoutError):
             self.fallback()

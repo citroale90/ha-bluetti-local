@@ -5,6 +5,7 @@ import asyncio
 from contextlib import suppress
 from datetime import timedelta
 import logging
+import socket
 
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
@@ -47,6 +48,9 @@ class LocalReceiver:
         self._tasks = set()
         self._cloud = None
         self.broker = None
+        self._watchdog_delays: tuple[float, ...] = ()
+        self._watchdog_attempt = 0
+        self._watchdog_timer: asyncio.TimerHandle | None = None
         self.device.cloud_status = {"state": "off"}
         self._remove_freshness_check = None
         self._stopping = False
@@ -87,18 +91,56 @@ class LocalReceiver:
         if row is not None and row.model != model:
             registry.async_update_device(row.id, model=model)
 
+    def _cancel_watchdog(self) -> None:
+        if self._watchdog_timer is not None:
+            self._watchdog_timer.cancel()
+            self._watchdog_timer = None
+
     @callback
-    def set_broker(self, broker):
+    def _on_cloud_connected(self) -> None:
+        self._watchdog_attempt = 0
+        self._cancel_watchdog()
+
+    @callback
+    def _on_cloud_fallback(self) -> None:
+        if self._stopping or not self.broker or not self._watchdog_delays:
+            return
+        self._cancel_watchdog()
+        idx = min(self._watchdog_attempt, len(self._watchdog_delays) - 1)
+        delay = self._watchdog_delays[idx]
+        self._watchdog_attempt += 1
+        self._watchdog_timer = asyncio.get_running_loop().call_later(
+            delay, self._trigger_watchdog_reconnect
+        )
+
+    @callback
+    def _trigger_watchdog_reconnect(self) -> None:
+        self._watchdog_timer = None
+        if self._stopping or not self.broker or self._writer is None:
+            return
+        _LOGGER.debug("Cloud watchdog forcing station reconnect (attempt %s)", self._watchdog_attempt)
+        self.telemetry_reconnects += 1
+        self._close_client()
+    
+    @callback
+    def set_broker(self, broker, watchdog_delays: tuple[float, ...] = ()):
         """Revoke immediately. Change paths only on a fresh station session."""
         if broker is not None and broker not in BROKERS:
             raise ValueError("Invalid app destination")
+        delays = tuple(watchdog_delays)
+        if self.broker == broker and self._watchdog_delays == delays:
+            return
+        self._watchdog_delays = delays
+        self._watchdog_attempt = 0
+        self._cancel_watchdog()
         if self.broker == broker:
             return
         self.broker = broker
         self._close_client()
         self.device.cloud_status = {
             "state": "waiting" if broker else "off",
-            "publications": 0, "last_publication": None,
+            "broker": broker,
+            "publications": 0, "last_publication": None, "cloud_server_ping_ms": None,
         }
         self.device.disconnect()
 
@@ -113,6 +155,7 @@ class LocalReceiver:
 
     async def stop(self):
         self._stopping = True
+        self._cancel_watchdog()
         self._close_client()
         if self.dns:
             await self.dns.stop()
@@ -139,6 +182,10 @@ class LocalReceiver:
             with suppress(OSError, TimeoutError):
                 await asyncio.wait_for(writer.wait_closed(), 2)
             return
+        sock = writer.get_extra_info("socket")
+        if sock is not None:
+            with suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         task = asyncio.current_task()
         # After a Wi-Fi drop the UPS can open a new socket while the old TCP
         # session still appears alive. Accept its replacement immediately;
@@ -148,8 +195,19 @@ class LocalReceiver:
             self.device.disconnect()
         self._tasks.add(task)
         self._writer = writer
+        write_lock = asyncio.Lock()
         cloud = self._cloud = (
-            CloudSession(self.broker, writer, self.device.cloud_status) if self.broker else None
+            CloudSession(
+                self.broker,
+                writer,
+                self.device.cloud_status,
+                device=self.device,
+                on_connected=self._on_cloud_connected,
+                on_fallback=self._on_cloud_fallback,
+                write_lock=write_lock,
+            )
+            if self.broker
+            else None
         )
         protocol = Protocol(self.device.accept_sample, expected_serial=self.device.sn,
                             on_output_status=self.device.accept_output_status,
@@ -176,14 +234,15 @@ class LocalReceiver:
                 if not data:
                     break
                 replies = protocol.feed(data)
-                if cloud:
-                    await cloud.send(data, replies)
-                else:
-                    for response in replies:
-                        writer.write(response)
+                async with write_lock:
+                    if cloud:
+                        await cloud.send(data, replies)
+                    else:
+                        for response in replies:
+                            writer.write(response)
+                    await asyncio.wait_for(writer.drain(), 5)
                 if self.device.valid_samples > samples_before:
                     sample_deadline = asyncio.get_running_loop().time() + SAMPLE_TIMEOUT_SECONDS
-                await asyncio.wait_for(writer.drain(), 5)
         except asyncio.CancelledError:
             raise
         except (ValueError, OSError, EOFError, TimeoutError):

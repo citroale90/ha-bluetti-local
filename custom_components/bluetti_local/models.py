@@ -13,6 +13,8 @@ from .const import SENSORS, STALE_SECONDS
 from .protocol import FIELD_MAP, OUTPUT_FIELD_MAP
 from .discovery import Discovery
 
+CLOUD_NOTIFY_DEBOUNCE = 3.0
+
 
 class BluettiState:
     """A single official-style device function/state."""
@@ -54,6 +56,7 @@ class BluettiDevice:
         self.last_output_status = None
         self.output_report_cycle = None
         self.valid_output_samples = 0
+        self._last_cloud_notify: float | None = None
         self.discovery = Discovery(self)
 
     def get_state(self, fn_code):
@@ -71,6 +74,12 @@ class BluettiDevice:
         self.discovery.notify()
         for callback in tuple(self._callbacks):
             callback()
+
+    def notify_cloud_activity(self):
+        now = self._clock()
+        if self._last_cloud_notify is None or now - self._last_cloud_notify >= CLOUD_NOTIFY_DEBOUNCE:
+            self._last_cloud_notify = now
+            self.publish_updates()
 
     @property
     def online(self):

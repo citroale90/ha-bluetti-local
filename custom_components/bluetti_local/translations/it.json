@@ -94,10 +94,11 @@
       },
       "consent": {
         "title": "Autorizza il collegamento al cloud",
-        "description": "Il traffico Wi-Fi di {device_ip} passa anche a BLUETTI via TCP 18760 senza cifratura TLS. Include identificativi, autenticazione e misure. L’app può inviare comandi, anche alle uscite. Home Assistant continua a leggere via Wi-Fi. Scegli solo il server della batteria. Il consenso resta attivo dopo i riavvii finché lo disattivi.",
+        "description": "Il traffico Wi-Fi di {device_ip} passa anche a BLUETTI via TCP 18760 senza cifratura TLS. Include identificativi, autenticazione e misure. L’app può inviare comandi, anche alle uscite. Home Assistant continua a leggere via Wi-Fi. Scegli solo il server della batteria. Il consenso resta attivo dopo i riavvii finché lo disattivi.\n\nPer la riconnessione automatica al server cloud in caso di perdita di connessione (watchdog), imposta una sequenza di pause in minuti, ad esempio: 0.1, 0.5, 1, 2, 5, 15, 60. Lascia vuoto o inserisci 0 per disattivare.",
         "data": {
           "cloud_broker": "Server BLUETTI della batteria",
-          "allow_remote": "Autorizzo l’invio dei dati e i comandi remoti"
+          "allow_remote": "Autorizzo l’invio dei dati e i comandi remoti",
+          "cloud_watchdog": "Watchdog (min)"
         }
       },
       "history": {
@@ -118,7 +119,8 @@
       "network_confirmation_required": "Serve la conferma esplicita delle regole e della topologia.",
       "invalid_router_network": "Controlla l’interfaccia LAN e l’indirizzo locale del ricevitore.",
       "direct_dns_confirmation_required": "Conferma prima la configurazione DNS/DHCP.",
-      "consent_required": "Per attivare il proxy serve il consenso esplicito."
+      "consent_required": "Per attivare il proxy serve il consenso esplicito.",
+      "invalid_watchdog": "Inserisci numeri positivi in minuti separati da virgola (ad esempio: 0.1, 0.5, 1, 2, 5, 15, 60). Inserisci 0 o lascia vuoto per disattivare."
     }
   },
   "selector": {
@@ -164,6 +166,27 @@
       },
       "last_valid_sample": {
         "name": "Ultima lettura valida"
+      },
+      "cloud_proxy_state": {
+        "name": "Proxy cloud",
+        "state": {
+          "off": "Disattivato",
+          "waiting": "In attesa",
+          "connecting": "Connessione",
+          "connected": "Connesso",
+          "local_fallback": "Solo locale"
+        },
+        "state_attributes": {
+          "cloud_broker": {
+            "name": "Server remoto"
+          },
+          "last_cloud_publication": {
+            "name": "Ultima pubblicazione cloud"
+          },
+          "cloud_server_ping_ms": {
+            "name": "Ping del server cloud (ms)"
+          }
+        }
       },
       "remaining_hours": {
         "name": "Tempo rimanente stimato"

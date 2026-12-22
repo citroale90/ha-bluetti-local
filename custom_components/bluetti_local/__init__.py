@@ -13,12 +13,13 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN, CONF_NAME, CONF_SERIAL, CONF_DEVICE_IP, CONF_LISTEN_HOST, CONF_LISTEN_PORT, CONF_DNS_PORT, DEFAULT_DNS_PORT
 from .cloud import approved_broker
+from .config_flow import parse_watchdog_delays
 from .models import BluettiDevice
 from .server import LocalReceiver, registered_device
 from .network import RouterManager
 from .netfilter import RouterRules
 from .const import (SUPPORTED_MODELS, CONF_NETWORK_MODE, NETWORK_AUTOMATIC, NETWORK_MANUAL, NETWORK_DIRECT,
-                    CONF_DNS_SOURCE, DNS_EXTERNAL)
+                    CONF_DNS_SOURCE, DNS_EXTERNAL, CONF_CLOUD_WATCHDOG)
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
@@ -45,7 +46,10 @@ async def async_setup_entry(hass, entry: ConfigEntry) -> bool:
     direct=config.get(CONF_NETWORK_MODE)==NETWORK_DIRECT
     receiver = LocalReceiver(hass, device, config[CONF_LISTEN_HOST], config[CONF_LISTEN_PORT], config[CONF_DEVICE_IP], config.get(CONF_DNS_PORT, DEFAULT_DNS_PORT),
                              entry_id=entry.entry_id, direct_dns=direct,external_dns=direct and config.get(CONF_DNS_SOURCE)==DNS_EXTERNAL)
-    receiver.set_broker(approved_broker(entry.options))
+    receiver.set_broker(
+        approved_broker(entry.options),
+        watchdog_delays=parse_watchdog_delays(entry.options.get(CONF_CLOUD_WATCHDOG, "")),
+    )
     try:
         await receiver.start()
     except OSError as exc:
@@ -74,7 +78,10 @@ async def _async_options_updated(hass, entry):
     new = {**entry.data, **entry.options}
     # Toggle only the station socket, keeping verified router rules in place.
     if local_config(new) == entry.runtime_data.local_config:
-        entry.runtime_data.receiver.set_broker(approved_broker(entry.options))
+        entry.runtime_data.receiver.set_broker(
+            approved_broker(entry.options),
+            watchdog_delays=parse_watchdog_delays(entry.options.get(CONF_CLOUD_WATCHDOG, "")),
+        )
         device = entry.runtime_data.device
         compact = entry.options.get("compact_history") is True
         if compact != device.compact_history:

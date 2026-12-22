@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import re
 import socket
 
@@ -13,9 +14,29 @@ from homeassistant.helpers import selector
 from .const import (DOMAIN, MODEL, SUPPORTED_MODELS, DEFAULT_PORT, DEFAULT_DNS_PORT, CONF_DNS_PORT,
                     CONF_DEVICE_IP, CONF_LISTEN_HOST, CONF_LISTEN_PORT, CONF_NAME, CONF_SERIAL,
                     CONF_NETWORK_MODE, CONF_INTERFACE, NETWORK_MANUAL, NETWORK_AUTOMATIC,
-                    NETWORK_DIRECT, CONF_DNS_SOURCE, DNS_BUILTIN, DNS_EXTERNAL)
+                    NETWORK_DIRECT, CONF_DNS_SOURCE, DNS_BUILTIN, DNS_EXTERNAL, CONF_CLOUD_WATCHDOG)
 from .cloud import BROKERS, CONSENT, approved_broker
 from .netfilter import NetworkError, RouterRules, capabilities
+
+
+def parse_watchdog_delays(raw: str | None) -> tuple[float, ...]:
+    """Parse Z2M-style comma-separated minutes into seconds; empty or 0 disables."""
+    text = str(raw or "").strip()
+    if not text:
+        return ()
+    parts = [part.strip() for part in text.split(",")]
+    if any(not part for part in parts):
+        raise ValueError("Invalid watchdog interval list")
+    minutes = [float(part) for part in parts]
+    if any(not math.isfinite(val) or val < 0 for val in minutes):
+        raise ValueError("Negative or non-finite watchdog interval")
+    if len(minutes) == 1 and minutes[0] == 0:
+        return ()
+    if any(val == 0 for val in minutes):
+        raise ValueError("Zero cannot be combined with other intervals")
+    if any(val < 0.05 for val in minutes):
+        raise ValueError("Watchdog interval too small (minimum 0.05 min)")
+    return tuple(round(val * 60, 3) for val in minutes)
 
 
 def validate_config(data):
@@ -150,23 +171,38 @@ class BluettiOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_consent(self, user_input=None):
         errors = {}
+        saved_broker = self.config_entry.options.get("cloud_broker")
+        default_broker = saved_broker if saved_broker in BROKERS else BROKERS[0]
+        saved_watchdog = str(self.config_entry.options.get(CONF_CLOUD_WATCHDOG, ""))
         if user_input is not None:
             host = user_input.get("cloud_broker")
-            if user_input.get("allow_remote") is True and host in BROKERS:
-                return self._save_app(host)
-            errors["base"] = "consent_required"
+            raw_watchdog = str(user_input.get(CONF_CLOUD_WATCHDOG, "")).strip()
+            try:
+                parse_watchdog_delays(raw_watchdog)
+            except ValueError:
+                errors["base"] = "invalid_watchdog"
+            else:
+                if user_input.get("allow_remote") is True and host in BROKERS:
+                    return self._save_app(host, raw_watchdog)
+                errors["base"] = "consent_required"
         return self.async_show_form(step_id="consent", data_schema=vol.Schema({
-            vol.Required("cloud_broker"): selector.SelectSelector(selector.SelectSelectorConfig(
+            vol.Required("cloud_broker", default=(user_input or {}).get("cloud_broker", default_broker)): selector.SelectSelector(selector.SelectSelectorConfig(
                 options=list(BROKERS), mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Optional(CONF_CLOUD_WATCHDOG, default=(user_input or {}).get(CONF_CLOUD_WATCHDOG, saved_watchdog)): str,
             vol.Required("allow_remote", default=False): bool,
         }), errors=errors, description_placeholders={
             "device_ip": self.config_entry.options.get(CONF_DEVICE_IP, self.config_entry.data[CONF_DEVICE_IP])
         })
 
-    def _save_app(self, host):
+    def _save_app(self, host, watchdog: str | None = None):
         options = dict(self.config_entry.options)
         for key in ("cloud_proxy", "cloud_broker", "cloud_consent"):
             options.pop(key, None)
+        if watchdog is not None:
+            if watchdog:
+                options[CONF_CLOUD_WATCHDOG] = watchdog
+            else:
+                options.pop(CONF_CLOUD_WATCHDOG, None)
         if host is not None:
             options.update(cloud_proxy=True, cloud_broker=host, cloud_consent=CONSENT)
         return self.async_create_entry(title="", data=options)
@@ -174,7 +210,7 @@ class BluettiOptionsFlow(config_entries.OptionsFlow):
     async def async_step_local(self, user_input=None):
         # A network edit may select a different station. Require fresh consent.
         current = {k: v for k, v in {**self.config_entry.data, **self.config_entry.options}.items()
-                   if not k.startswith("cloud_")}
+                   if not k.startswith("cloud_") or k == CONF_CLOUD_WATCHDOG}
         errors = {}
         if user_input is not None:
             try:

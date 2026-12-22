@@ -25,7 +25,7 @@ SENSOR_MAP = {
 async def async_setup_entry(hass, entry, async_add_entities):
     device = entry.runtime_data.device
     async_add_entities([BluettiSensor(device, state, SENSOR_MAP[state.sensor_info["sensorType"]])
-                        for state in device.states] + [LastSampleSensor(device)])
+                        for state in device.states] + [LastSampleSensor(device), CloudProxySensor(device)])
     setup_discovered_entities(hass, entry, async_add_entities, DiscoveredSensor, binary=False)
 
 
@@ -78,16 +78,45 @@ class LastSampleSensor(BluettiSensor):
 
     @property
     def extra_state_attributes(self):
-        attributes = self._device.telemetry_attributes
-        status = getattr(self._device, "cloud_status", {})
-        if status.get("state", "off") != "off":
-            attributes["cloud_proxy_state"] = status["state"]
-            attributes["last_cloud_publication"] = status["last_publication"]
-        return attributes
+        return self._device.telemetry_attributes
 
     @property
     def native_value(self):
         return self._device.last_successful_poll
+
+    @property
+    def available(self):
+        return True
+
+
+class CloudProxySensor(BluettiSensor):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_options = ["off", "waiting", "connecting", "connected", "local_fallback"]
+    _unrecorded_attributes = frozenset({"last_cloud_publication", "cloud_server_ping_ms"})
+
+    def __init__(self, device):
+        from .models import BluettiState
+        super().__init__(device, BluettiState("cloud_proxy_state", "cloud_proxy_state"),
+                         {"device_class": SensorDeviceClass.ENUM, "state_class": None, "unit": None})
+        self._attr_icon = "mdi:cloud-sync-outline"
+
+    @property
+    def extra_state_attributes(self):
+        status = getattr(self._device, "cloud_status", {})
+        attributes = {}
+        if status.get("state", "off") != "off":
+            if status.get("broker") is not None:
+                attributes["cloud_broker"] = status["broker"]
+            if status.get("last_publication") is not None:
+                attributes["last_cloud_publication"] = status["last_publication"]
+            if status.get("cloud_server_ping_ms") is not None:
+                attributes["cloud_server_ping_ms"] = status["cloud_server_ping_ms"]
+        return attributes
+
+    @property
+    def native_value(self):
+        return getattr(self._device, "cloud_status", {}).get("state", "off")
 
     @property
     def available(self):
