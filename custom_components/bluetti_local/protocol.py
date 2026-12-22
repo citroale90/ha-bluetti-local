@@ -138,6 +138,12 @@ class Samples:
             return self.last
         return None
 
+    @property
+    def assembling(self):
+        """Give an incomplete fresh numeric cycle its full assembly window."""
+        return (self.since is not None and time.monotonic() - self.since <= 5
+                and not self.values.keys() >= set(self.fields))
+
     def current(self, now=None):
         now = time.monotonic() if now is None else now
         if self.last_time is None or now - self.last_time > 90 or now < self.last_time:

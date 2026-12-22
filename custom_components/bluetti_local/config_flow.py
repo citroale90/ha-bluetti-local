@@ -13,8 +13,8 @@ from homeassistant.helpers import selector
 from .const import (DOMAIN, MODEL, SUPPORTED_MODELS, DEFAULT_PORT, DEFAULT_DNS_PORT, CONF_DNS_PORT,
                     CONF_DEVICE_IP, CONF_LISTEN_HOST, CONF_LISTEN_PORT, CONF_NAME, CONF_SERIAL,
                     CONF_NETWORK_MODE, CONF_INTERFACE, NETWORK_MANUAL, NETWORK_AUTOMATIC,
-                    NETWORK_DIRECT, CONF_DNS_SOURCE, DNS_BUILTIN, DNS_EXTERNAL)
-from .cloud import BROKERS, CONSENT, approved_broker
+                    NETWORK_DIRECT, CONF_DNS_SOURCE, DNS_BUILTIN, DNS_EXTERNAL, CONF_CLOUD_WATCHDOG)
+from .cloud import BROKERS, CONSENT, approved_broker, parse_watchdog_delays
 from .netfilter import NetworkError, RouterRules, capabilities
 
 
@@ -150,23 +150,37 @@ class BluettiOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_consent(self, user_input=None):
         errors = {}
+        saved_broker = self.config_entry.options.get("cloud_broker")
+        selected = (user_input or {}).get("cloud_broker", saved_broker)
+        broker_field = (vol.Required("cloud_broker", default=selected)
+                        if selected in BROKERS else vol.Required("cloud_broker"))
+        saved_watchdog = str(self.config_entry.options.get(CONF_CLOUD_WATCHDOG, ""))
         if user_input is not None:
             host = user_input.get("cloud_broker")
-            if user_input.get("allow_remote") is True and host in BROKERS:
-                return self._save_app(host)
-            errors["base"] = "consent_required"
+            raw_watchdog = str(user_input.get(CONF_CLOUD_WATCHDOG, "")).strip()
+            try:
+                parse_watchdog_delays(raw_watchdog)
+            except ValueError:
+                errors["base"] = "invalid_watchdog"
+            else:
+                if user_input.get("allow_remote") is True and host in BROKERS:
+                    return self._save_app(host, raw_watchdog)
+                errors["base"] = "consent_required"
         return self.async_show_form(step_id="consent", data_schema=vol.Schema({
-            vol.Required("cloud_broker"): selector.SelectSelector(selector.SelectSelectorConfig(
+            broker_field: selector.SelectSelector(selector.SelectSelectorConfig(
                 options=list(BROKERS), mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Optional(CONF_CLOUD_WATCHDOG, default=(user_input or {}).get(CONF_CLOUD_WATCHDOG, saved_watchdog)): str,
             vol.Required("allow_remote", default=False): bool,
         }), errors=errors, description_placeholders={
             "device_ip": self.config_entry.options.get(CONF_DEVICE_IP, self.config_entry.data[CONF_DEVICE_IP])
         })
 
-    def _save_app(self, host):
+    def _save_app(self, host, watchdog: str | None = None):
         options = dict(self.config_entry.options)
-        for key in ("cloud_proxy", "cloud_broker", "cloud_consent"):
+        for key in ("cloud_proxy", "cloud_broker", "cloud_consent", CONF_CLOUD_WATCHDOG):
             options.pop(key, None)
+        if host is not None and watchdog:
+            options[CONF_CLOUD_WATCHDOG] = watchdog
         if host is not None:
             options.update(cloud_proxy=True, cloud_broker=host, cloud_consent=CONSENT)
         return self.async_create_entry(title="", data=options)

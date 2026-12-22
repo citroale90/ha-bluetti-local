@@ -2,7 +2,7 @@
 
 [Italian README](../README.md) · [English README](../README.en.md)
 
-## Optional app proxy in 0.5.0
+## Optional app proxy in 0.5.2
 
 All network modes start locally. A separate options flow enables bidirectional forwarding for a single station. Keep its LAN IP reserved. The HA host must resolve the chosen broker through its own trusted DNS. Scope local rewrites to the UPS. Private, loopback and other non-public IPv4 answers cause local fallback. No public DNS service is hardcoded. The remote port stays TCP 18760 even when the local listening port is different.
 
@@ -11,6 +11,14 @@ Select the broker matching the station's existing region from `iotde.bluettipowe
 This experimental path uses the original device protocol without TLS. It carries device authentication, measurements and commands. DNS and the IP address alone cannot authenticate a server. Leave it off unless you accept this risk. For a strict local installation, deny WAN access for the UPS on the router as well. Keep the receiver private to your LAN.
 
 Inspect `receiver.cloud` in downloaded diagnostics. The `state` field uses `off`, `waiting`, `connecting`, `connected` (broker accepted the MQTT connection) and `local_fallback`. The latter keeps local readings and retries the cloud only at the next station session. An unanswered transport acknowledgement times out after five seconds. The last valid sample sensor includes proxy state and last incoming publication time when enabled. A publication may be automated and does not establish that a person used the app.
+
+### Recovery policy
+
+The local decoder runs before forwarding. The broker writer has a bounded queue with room for 64 queued frames and outstanding acknowledgements combined. A slow write, a missed acknowledgement or an overflow ends forwarding for that session. Pending replies are completed in order. Discarded traffic is never replayed on the next connection.
+
+With the watchdog off (blank or `0`), a cloud failure alone never forces the station offline. With a sequence such as `1, 5, 15, 60` minutes, the last delay repeats until CONNACK. The timer belongs only to the station session in fallback. Replacing the socket cancels the previous timer. A forced retry closes the station socket, so readings become unavailable until the next complete report. Recovery waits for fresh telemetry, any in-progress numeric sample and automatic router verification. A rolling limit of three forced retries per 15 minutes protects the local stream even if the broker repeatedly accepts and drops the station. The limit is held in memory while the receiver is running.
+
+Check `receiver.cloud_watchdog_enabled`, `receiver.cloud_watchdog_pending` and `receiver.cloud_reconnects` in diagnostics. The independent 90-second stale telemetry check still counts its own reconnects. The optional Cloud proxy sensor reports passive MQTT ping time only after a matching response. Missing timestamps are omitted.
 
 ## Validated topology
 

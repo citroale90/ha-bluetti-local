@@ -22,6 +22,7 @@ NETWORK_DIRECT = "direct_dns"
 CONF_DNS_SOURCE = "dns_source"
 DNS_BUILTIN = "builtin"
 DNS_EXTERNAL = "external"
+CONF_CLOUD_WATCHDOG = "cloud_watchdog"
 
 # Function codes are kept from the official entity model where applicable.
 SENSORS = (

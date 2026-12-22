@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 — 2026-12-22 (preview)
+
+- Keep local telemetry independent of broker writes. Bound queued frames, preserve MQTT acknowledgements on fallback and enable TCP_NODELAY.
+- Add an optional cloud watchdog, off by default. It retries only on a fresh station session, protects incomplete readings and limits forced disconnects to three per 15 minutes. Each retry interrupts local readings until the next complete sample.
+- Add a disabled-by-default Cloud proxy diagnostic sensor with passive MQTT round-trip time. Preserve existing entity IDs, consent, history settings and the previous diagnostic attributes when available.
+- Update English, Italian and Ukrainian options, test cloud failure and recovery, and add Marketplace validation.
+- Thanks to [SteAltHAux in #4](https://github.com/citroale90/ha-bluetti-local/pull/4) for the watchdog, proxy diagnostics, socket options, Ukrainian translations and PR30V2 field feedback.
+
 ## 0.5.1 — 2026-12-18 (preview)
 
 - Add opt-in compact history. Keep packet metadata on diagnostics and suppress repeated identical measurement events without reconnecting the station.

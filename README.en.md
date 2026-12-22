@@ -2,7 +2,7 @@
 
 [Documentazione italiana](README.md) · [Network setup](docs/network.md)
 
-**Preview 0.5.1** supports the Elite 30 V2 (EL30V2) and Premium 30 V2 (PR30V2). Home Assistant receives local Wi-Fi measurements. This integration is derived in part from BLUETTI 1.0.5 and uses its own `bluetti_local` domain.
+**Preview 0.5.2** supports the Elite 30 V2 (EL30V2) and Premium 30 V2 (PR30V2). Home Assistant receives local Wi-Fi measurements. This integration is derived in part from BLUETTI 1.0.5 and uses its own `bluetti_local` domain.
 
 ## Compact history
 
@@ -20,11 +20,21 @@ To use the app alongside local Wi-Fi readings, open **Settings → Devices & ser
 2. Read and confirm the warning. **The proxy is bidirectional.** It forwards device authentication, identifiers and measurements to the selected server over TCP 18760 without TLS encryption. The app can send commands, including output changes. Home Assistant continues reading locally. The integration does not ask for your app password.
 3. To return to local operation, turn the option off and save. Permission applies to one station and survives restarts. Saving network settings revokes it. Switching modes closes the data connection and readings may briefly become unavailable.
 
-If the server is unreachable or an acknowledgement times out, the receiver continues locally. It retries only on a fresh station connection. Toggle the option off and back on to retry sooner. Diagnostics distinguish permission from an actual connection. See the [network guide](docs/network.md).
+The receiver decodes local samples without waiting for cloud writes. If the broker is unreachable, misses an acknowledgement within five seconds or cannot keep up with the bounded queue, the receiver completes outstanding acknowledgements locally. It retries the cloud only in a fresh station session. See the [network guide](docs/network.md).
+
+### Optional recovery and diagnostics in 0.5.2
+
+**For continuous local readings, leave the watchdog blank or set it to `0`.** It stays off on upgrade, including when you already enabled the app proxy in 0.5.1. Existing cloud consent stays in place.
+
+To recover the app automatically, open **BLUETTI app and cloud** and enter delays in minutes, for example `1, 5, 15, 60`. Use a decimal point. Each delay can range from `0.05` to `1440`. The last delay repeats until the broker accepts the MQTT connection. Editing delays reschedules recovery during local fallback and leaves a healthy cloud connection open.
+
+Each forced attempt **closes the station data connection**. Local readings become unavailable until a new complete sample arrives. Recovery waits for a valid sample, automatic network verification and any partial numeric sample to complete or expire. The receiver limits forced retries to three per station in 15 minutes while loaded. Disabling the proxy or saving local network settings clears the watchdog.
+
+Enable **Cloud proxy** in the device’s disabled entities to see the connection state, broker, passive MQTT round-trip time and last incoming publication when available. A publication may be automated. **Last valid sample** retains `cloud_proxy_state` and, when available, `last_cloud_publication` for existing automations. Up to 23 entities remain active by default.
 
 **Isolation limit.** Disabling the proxy prevents forwarding by Home Assistant. Firmware may still access the Internet independently, for instance when automatic rules are removed. A permanent Internet block requires a separate router policy for the station.
 
-The proxy is experimental. Version 0.5.0 tests use isolated Home Assistant and a simulated broker. The live app, physical PR30V2 and US endpoint still require validation.
+The proxy is experimental. [SteAltHAux](https://github.com/citroale90/ha-bluetti-local/pull/4) reported daily use of 0.5.1 on a PR30V2 with the app and cloud integration. The 0.5.2 tests use simulated stations and brokers. Recovery times and stability on hardware remain to be verified.
 
 ## Earlier tests on 0.4.2
 
@@ -32,7 +42,7 @@ The EL30V2 sends a report about every 30 seconds. When the counter rolled from 5
 
 On 16 December 2026, 118 tests passed in an isolated Home Assistant 2026.12.2 environment. A live EL30V2 showed continuous telemetry across reports 510 → 511 → 256 → 257. Earlier tests covered IoT firmware 8024.14 and Home Assistant 2026.10.4. Other models, firmware versions, regions and long-term reliability remain unverified. This project is independent of BLUETTI.
 
-Setup, options, all 23 entity names, and charging mode labels are available in English, Italian and Ukrainian. Home Assistant handles language selection. Upgrading preserves existing entity IDs and custom names.
+Setup, options, all entity names, and charging mode labels are available in English, Italian and Ukrainian. Home Assistant handles language selection. Upgrading preserves existing entity IDs and custom names.
 
 ## What it provides
 
@@ -61,13 +71,9 @@ There are no writable AC/DC output switches, firmware actions, reboot commands o
 
 ## Install
 
-In **HACS → Custom repositories**, add:
+[Open BLUETTI Local Wi-Fi in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=citroale90&repository=ha-bluetti-local&category=integration)
 
-```text
-https://github.com/citroale90/ha-bluetti-local
-```
-
-Select **Integration**, download **BLUETTI Local Wi-Fi**, enable preview versions if necessary, and restart Home Assistant. This is a custom repository, not a claim of inclusion in the default HACS catalog.
+Open **Settings → Marketplace** in Home Assistant 2026.11 or newer, or HACS in 2026.10.4. Add `https://github.com/citroale90/ha-bluetti-local` as a custom repository of type **Integration**. Enable pre-releases for 0.5.2, download **BLUETTI Local Wi-Fi** and restart Home Assistant. The link can be used before catalog inclusion.
 
 For a manual installation, copy `custom_components/bluetti_local` into your Home Assistant configuration's `custom_components` directory and restart Home Assistant.
 
