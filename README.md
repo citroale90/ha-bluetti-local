@@ -54,7 +54,7 @@ Dalla 0.5.0 la configurazione, le opzioni, i nomi delle 23 entità e gli stati d
 
 L’icona Bluetti originale è inclusa in `custom_components/bluetti_local/brand`, in risoluzione 256 e 512 pixel. Home Assistant la serve localmente anche senza Internet; i temi chiari e scuri usano lo stesso simbolo azzurro. Non serve registrare il dominio `bluetti_local` nel CDN dei marchi.
 
-Se aggiungi questa cartella a un’integrazione già caricata, riavvia Home Assistant una volta per aggiornare l’elenco dei suoi file e poi ricarica la pagina o l’app. Origine e attribuzione delle immagini sono in `brand/README.md`.
+Se aggiungi questa cartella a un’integrazione già caricata, riavvia Home Assistant una volta per aggiornare l’elenco dei suoi file e poi ricarica la pagina o l’app. Origine e attribuzione delle immagini sono in [BRAND.md](custom_components/bluetti_local/BRAND.md).
 
 ## Entità disponibili
 

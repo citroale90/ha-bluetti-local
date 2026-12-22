@@ -147,4 +147,4 @@ The test container has no network access, no devices, a read-only root filesyste
 
 ## License and attribution
 
-Code is MIT licensed. Original BLUETTI copyright notices are retained; see [LICENSE](LICENSE), [NOTICE](NOTICE) and [provenance.json](provenance.json). Brand images remain the property of their respective owners; their source is recorded in [brand/README.md](custom_components/bluetti_local/brand/README.md).
+Code is MIT licensed. Original BLUETTI copyright notices are retained; see [LICENSE](LICENSE), [NOTICE](NOTICE) and [provenance.json](provenance.json). Brand images remain the property of their respective owners; their source is recorded in [BRAND.md](custom_components/bluetti_local/BRAND.md).
