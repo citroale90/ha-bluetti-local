@@ -1,6 +1,8 @@
 """Real Home Assistant config entry and TCP lifecycle tests, in an isolated container."""
 import asyncio
 import contextlib
+import functools
+import gc
 from pathlib import Path
 import shutil
 import socket
@@ -12,7 +14,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from homeassistant.core import HomeAssistant, HassJob
 from homeassistant.config_entries import ConfigEntries
 from homeassistant.setup import async_setup_component
-from homeassistant import loader
+from homeassistant import core, loader
 from homeassistant.helpers import frame
 from homeassistant.helpers import (entity_registry, device_registry, area_registry,
                                   category_registry, floor_registry, issue_registry,
@@ -37,11 +39,41 @@ def free_port():
     raise RuntimeError("No loopback port available for both DNS transports")
 
 
+def _release_hass_caches(hass: HomeAssistant) -> None:
+    """Release HA singleton caches keyed by this test's instance only."""
+    # HA's @singleton uses a one-entry lru_cache with (hass,) as its key.
+    # Leaving a stopped instance there keeps registry fragments alive past
+    # orjson module shutdown on HA 2026.10.4 (home-assistant/core#185580).
+    keys = [
+        key for key in gc.get_referrers(hass)
+        if type(key) is tuple and len(key) == 1 and key[0] is hass
+    ]
+    if not keys:
+        return
+    for cache in gc.get_referrers(*keys):
+        if (
+            type(cache) is functools._lru_cache_wrapper
+            and cache.__module__.startswith("homeassistant.")
+            and cache.cache_parameters()["maxsize"] == 1
+        ):
+            cache.cache_clear()
+
+
 class HomeAssistantCase(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Collect registry cycles while the native Fragment type is still live.
+        cls.addClassCleanup(gc.collect)
+
     async def asyncSetUp(self):
+        # Both references survive async_stop(). Restore them even if setup fails.
+        for holder in (core._hass, frame._hass):
+            self.enterContext(patch.object(holder, "hass", None))
         self.temp=tempfile.TemporaryDirectory()
         shutil.copytree(COMPONENTS,Path(self.temp.name)/'custom_components')
         self.hass=HomeAssistant(self.temp.name)
+        self.addCleanup(_release_hass_caches, self.hass)
         frame.async_setup(self.hass)
         loader.async_setup(self.hass)
         if getattr(self.hass,'config_entries',None) is None:

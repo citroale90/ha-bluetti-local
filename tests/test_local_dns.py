@@ -77,7 +77,11 @@ class DNSSocketTests(unittest.IsolatedAsyncioTestCase):
     async def test_other_source_cannot_use_the_dns_listener(self):
         self.server.device_ip='127.0.0.2'
         reader,writer=await asyncio.open_connection('127.0.0.1',self.port)
-        self.assertEqual(await asyncio.wait_for(reader.read(1),1),b'')
+        try:
+            self.assertEqual(await asyncio.wait_for(reader.read(1),1),b'')
+        finally:
+            writer.close()
+            await writer.wait_closed()
 
     async def test_direct_dns_answers_receiver_address_without_nat(self):
         self.server.answer_address='127.0.0.1'
