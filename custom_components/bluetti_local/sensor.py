@@ -67,7 +67,17 @@ class BluettiSensor(SensorEntity):
         self._device.remove_callback(self.async_write_ha_state)
 
 
-class LastSampleSensor(BluettiSensor):
+class CloudDiagnostic(BluettiSensor):
+    """Update proxy diagnostics independently of local sample freshness."""
+
+    async def async_added_to_hass(self):
+        self._device.cloud_callbacks.add(self.async_write_ha_state)
+
+    async def async_will_remove_from_hass(self):
+        self._device.cloud_callbacks.discard(self.async_write_ha_state)
+
+
+class LastSampleSensor(CloudDiagnostic):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, device):
@@ -76,9 +86,26 @@ class LastSampleSensor(BluettiSensor):
                          {"device_class": SensorDeviceClass.TIMESTAMP, "state_class": None, "unit": None})
         self._attr_icon = "mdi:clock-check-outline"
 
+    _unrecorded_attributes = frozenset({"last_cloud_publication"})
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self._device.register_callback(self.async_write_ha_state)
+
+    async def async_will_remove_from_hass(self):
+        await super().async_will_remove_from_hass()
+        self._device.remove_callback(self.async_write_ha_state)
+
     @property
     def extra_state_attributes(self):
-        return self._device.telemetry_attributes
+        # Preserve 0.5.1 templates even if the optional entity is disabled.
+        attributes = self._device.telemetry_attributes
+        status = self._device.cloud_status
+        if status["state"] != "off":
+            attributes["cloud_proxy_state"] = status["state"]
+            if status.get("last_publication") is not None:
+                attributes["last_cloud_publication"] = status["last_publication"]
+        return attributes
 
     @property
     def native_value(self):
@@ -89,7 +116,7 @@ class LastSampleSensor(BluettiSensor):
         return True
 
 
-class CloudProxySensor(BluettiSensor):
+class CloudProxySensor(CloudDiagnostic):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
     _attr_options = ["off", "waiting", "connecting", "connected", "local_fallback"]

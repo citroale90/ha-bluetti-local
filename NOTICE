@@ -29,3 +29,7 @@ PR30V2 and optional app support build on that proposal.
 US broker hostname contributed by stone-rob, PR #2.
 https://github.com/citroale90/ha-bluetti-local/pull/3
 https://github.com/citroale90/ha-bluetti-local/pull/2
+
+Optional cloud watchdog, Cloud Proxy sensor, TCP socket options and Ukrainian
+updates contributed by SteAltHAux in PR #4 and adapted for local-first operation.
+https://github.com/citroale90/ha-bluetti-local/pull/4

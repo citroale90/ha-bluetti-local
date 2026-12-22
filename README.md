@@ -2,7 +2,7 @@
 
 [English documentation](README.en.md) · [Configurazione di rete](docs/network.md)
 
-**Anteprima 0.5.1** per Elite 30 V2 (EL30V2) e Premium 30 V2 (PR30V2). Home Assistant riceve le misure tramite Wi-Fi. Il componente deriva in parte dall’integrazione ufficiale BLUETTI 1.0.5.
+**Anteprima 0.5.2** per Elite 30 V2 (EL30V2) e Premium 30 V2 (PR30V2). Home Assistant riceve le misure tramite Wi-Fi. Il componente deriva in parte dall’integrazione ufficiale BLUETTI 1.0.5.
 
 ## Storico compatto
 
@@ -20,11 +20,21 @@ Per usare l’app insieme alle misure Wi-Fi locali apri **Impostazioni → Dispo
 2. Leggi l’avviso e conferma. **Il proxy è bidirezionale.** Trasmette al server scelto l’autenticazione del dispositivo, gli identificativi e le misure su TCP 18760 senza cifratura TLS. L’app può inviare comandi, anche alle uscite. Home Assistant continua a leggere le misure locali. Il componente non richiede la password dell’app.
 3. Per tornare alla sola modalità locale disattiva l’opzione e salva. Il consenso è separato per batteria e persiste ai riavvii. Salvare la configurazione di rete lo revoca. Il cambio di modalità chiude la sessione dati e può rendere brevemente indisponibili le letture.
 
-Se il server è irraggiungibile o manca una conferma, il ricevitore continua in locale. Riprova solo alla prossima connessione della batteria. Per anticiparla, spegni e riattiva l’opzione. La diagnostica distingue il consenso dalla connessione effettiva. Vedi la [guida di rete](docs/network.md).
+Se il server non risponde, il ricevitore continua in locale. Legge i campioni senza attendere le scritture verso il cloud. Quando la coda di inoltro si riempie o il broker non conferma entro cinque secondi, l’integrazione completa le conferme locali e attende una nuova sessione della batteria per riprovare il cloud. Vedi la [guida di rete](docs/network.md).
+
+### Riconnessione automatica e diagnostica della 0.5.2
+
+**Per privilegiare la continuità delle misure, lascia il watchdog vuoto o a `0`.** Rimane spento anche aggiornando dalla 0.5.1 con il proxy già attivo. Il consenso cloud esistente viene conservato.
+
+Per recuperare automaticamente l’app dopo una caduta, in **App BLUETTI e cloud** imposta una sequenza di attese in minuti, ad esempio `1, 5, 15, 60`. Usa il punto per i decimali. Ogni valore può andare da `0.05` a `1440`. L’ultima pausa si ripete fino alla conferma MQTT del broker. Cambiare gli intervalli riprogramma il tentativo in modalità solo locale e mantiene le sessioni cloud sane.
+
+Ogni tentativo forzato **chiude la connessione dati della batteria**. Le misure diventano indisponibili fino al prossimo campione completo. Il ricevitore aspetta una lettura valida, la fine della verifica di rete automatica e il completamento o la scadenza del campione in corso. Limita i tentativi forzati a tre ogni 15 minuti per batteria mentre l’integrazione è caricata. Disattivare il proxy o salvare la configurazione di rete cancella anche il watchdog.
+
+Per vedere lo stato del collegamento, abilita **Proxy cloud** dalle entità disabilitate del dispositivo. Mostra il broker, il tempo di risposta misurato sui messaggi MQTT già in transito e l’ora dell’ultima pubblicazione ricevuta, quando disponibili. Anche un processo automatico può produrre una pubblicazione. **Ultima lettura valida** conserva `cloud_proxy_state` e, quando disponibile, `last_cloud_publication` per le automazioni esistenti. Restano attive fino a 23 entità con le impostazioni predefinite.
 
 **Limite di isolamento.** Il proxy spento impedisce l’inoltro da Home Assistant. Il firmware potrebbe raggiungere Internet autonomamente, per esempio quando le regole automatiche vengono rimosse. Per l’isolamento permanente serve un blocco sul router dedicato alla batteria.
 
-Il proxy è sperimentale. Le prove della 0.5.0 usano Home Assistant isolato e un server simulato. Restano da verificare l’app reale, la PR30V2 fisica e il collegamento al server USA.
+Il proxy è sperimentale. [SteAltHAux](https://github.com/citroale90/ha-bluetti-local/pull/4) ha riferito di aver usato la 0.5.1 sulla PR30V2 insieme all’app e all’integrazione cloud. Per la 0.5.2 i test usano batterie e broker simulati. Restano da misurare tempi e stabilità sui dispositivi reali.
 
 Il dominio `bluetti_local` è indipendente da `bluetti` e `bluetti_bt`. La disinstallazione delle altre integrazioni non rimuove questo componente.
 
@@ -88,14 +98,16 @@ Questa versione espone il monitoraggio. Non registra servizi, pulsanti, interrut
 
 ## Installazione locale
 
-### Tramite HACS
+### Marketplace e HACS
 
-1. In HACS apri il menu **Repository personalizzati**.
-2. Inserisci `https://github.com/citroale90/ha-bluetti-local` e scegli la categoria **Integrazione**.
-3. Scarica **BLUETTI Local Wi-Fi**, scegliendo la versione in anteprima se HACS lo richiede, e riavvia Home Assistant.
-4. Aggiungi l’integrazione e scegli la modalità di rete **DNS diretto**, **Automatica** oppure **Manuale**, come descritto sotto.
+[Apri BLUETTI Local Wi-Fi in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=citroale90&repository=ha-bluetti-local&category=integration)
 
-Il repository è utilizzabile come repository personalizzato: non è dichiarato incluso nel catalogo predefinito HACS. La versione minima indicata nei metadati è Home Assistant **2026.10.4**, la versione effettivamente collaudata. Versioni precedenti non sono state verificate.
+1. Da Home Assistant 2026.11 apri **Impostazioni → Marketplace**. Sulla 2026.10.4 usa HACS.
+2. Aggiungi `https://github.com/citroale90/ha-bluetti-local` come repository personalizzato di tipo **Integrazione**.
+3. Per la 0.5.2 abilita le versioni in anteprima, scarica **BLUETTI Local Wi-Fi** e riavvia Home Assistant.
+4. Aggiungi l’integrazione e scegli **DNS diretto**, **Automatica** o **Manuale**.
+
+La versione minima supportata è Home Assistant **2026.10.4**. Il collegamento consente l’installazione come repository personalizzato anche prima dell’inclusione nel catalogo.
 
 ### Copia manuale e prima configurazione
 

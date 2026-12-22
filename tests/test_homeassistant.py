@@ -22,16 +22,25 @@ from custom_components.bluetti_local.const import DOMAIN
 from test_protocol import report,packet,publish,connect_packet
 
 
+COMPONENTS = Path(__file__).resolve().parents[1] / "custom_components"
+
+
 def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1",0))
-        return s.getsockname()[1]
+    for _ in range(20):
+        with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
+            tcp.bind(("127.0.0.1", 0))
+            try:
+                udp.bind(tcp.getsockname())
+            except OSError:
+                continue
+            return tcp.getsockname()[1]
+    raise RuntimeError("No loopback port available for both DNS transports")
 
 
-class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
+class HomeAssistantCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        shutil.copytree('/audit/custom_components',Path(self.temp.name)/'custom_components')
+        shutil.copytree(COMPONENTS,Path(self.temp.name)/'custom_components')
         self.hass=HomeAssistant(self.temp.name)
         frame.async_setup(self.hass)
         loader.async_setup(self.hass)
@@ -101,6 +110,19 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
                 return
         self.assertEqual(result["type"], "create_entry", result)
         await self.hass.async_block_till_done()
+
+
+class HomeAssistantTests(HomeAssistantCase):
+    def active_registry_rows(self, expected):
+        rows = entity_registry.async_entries_for_config_entry(
+            entity_registry.async_get(self.hass), self.entry.entry_id
+        )
+        self.assertEqual(len(rows), expected + 1)
+        disabled = [r for r in rows if r.disabled_by]
+        self.assertEqual([r.translation_key for r in disabled], ["cloud_proxy_state"])
+        self.assertEqual(disabled[0].disabled_by, entity_registry.RegistryEntryDisabler.INTEGRATION)
+        self.assertIsNone(self.hass.states.get(disabled[0].entity_id))
+        return [r for r in rows if not r.disabled_by]
 
     async def test_explicit_proxy_consent_and_revocation(self):
         from custom_components.bluetti_local.cloud import BROKERS, read_frame
@@ -290,9 +312,10 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
             return {r.unique_id: r.entity_id for r in entity_registry.async_entries_for_config_entry(
                 entity_registry.async_get(self.hass), self.entry.entry_id)}
         before = ids()
-        self.assertEqual(len(before), 23)
+        self.assertEqual(len(before), 24)
+        self.active_registry_rows(23)
         diag = await async_get_config_entry_diagnostics(self.hass, self.entry)
-        manifest = json.loads(Path("/audit/custom_components/bluetti_local/manifest.json").read_text())
+        manifest = json.loads((COMPONENTS / "bluetti_local/manifest.json").read_text())
         self.assertEqual(diag["integration_version"], manifest["version"])
         self.assertEqual(diag["model"], "PR30V2")
         self.assertEqual(diag["receiver"]["discovery"]["profile"], "PR30V2")
@@ -609,9 +632,7 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         _, writer = await self.connect()
         for cycle in (508, 509):
             await self.send_profile(writer, cycle)
-        registry = entity_registry.async_get(self.hass)
-        rows = entity_registry.async_entries_for_config_entry(registry, self.entry.entry_id)
-        self.assertEqual(len(rows), 23)
+        rows = self.active_registry_rows(23)
 
         def snapshot():
             return {r.entity_id: self.hass.states.get(r.entity_id) for r in rows}
@@ -649,10 +670,9 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         initial=entity_registry.async_entries_for_config_entry(entity_registry.async_get(self.hass),self.entry.entry_id)
         initial_ids={r.unique_id:r.entity_id for r in initial}
         await self.send_profile(writer,1)
-        self.assertEqual(len(entity_registry.async_entries_for_config_entry(entity_registry.async_get(self.hass),self.entry.entry_id)),12)
+        self.active_registry_rows(12)
         await self.send_profile(writer,2)
-        rows=entity_registry.async_entries_for_config_entry(entity_registry.async_get(self.hass),self.entry.entry_id)
-        self.assertEqual(len(rows),23)
+        rows = self.active_registry_rows(23)
         self.assertTrue(all(r.domain in ('sensor','binary_sensor') for r in rows))
         self.assertTrue(all(initial_ids.get(r.unique_id,r.entity_id)==r.entity_id for r in rows))
         for row in rows:
@@ -666,7 +686,7 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mode.state,'standard')
         self.assertEqual(mode.attributes['options'],['standard','silent','turbo'])
         await self.send_profile(writer,3)
-        self.assertEqual(len(entity_registry.async_entries_for_config_entry(entity_registry.async_get(self.hass),self.entry.entry_id)),23)
+        self.active_registry_rows(23)
 
     async def test_discovered_entities_restore_on_reload_without_old_values_or_duplicates(self):
         self.hass.config.language = 'it'

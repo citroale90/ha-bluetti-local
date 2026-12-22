@@ -94,7 +94,7 @@
       },
       "consent": {
         "title": "Authorize cloud access",
-        "description": "Wi-Fi traffic from {device_ip} also goes to BLUETTI over TCP 18760 without TLS encryption. This includes identifiers, authentication and measurements. The app can send commands, including output changes. Home Assistant continues reading over Wi-Fi. Select only your battery’s server. Permission persists across restarts until disabled.\n\nFor automatic reconnection to the cloud server on connection loss (watchdog), specify a sequence of delays in minutes, e.g. 0.1, 0.5, 1, 2, 5, 15, 60. Leave empty or enter 0 to disable.",
+        "description": "Wi-Fi traffic from {device_ip} also goes to BLUETTI over TCP 18760 without TLS encryption. This includes identifiers, authentication and measurements. The app can send commands, including output changes. Home Assistant continues reading over Wi-Fi. Select only your battery’s server. Permission persists across restarts until disabled.\n\nThe optional watchdog closes the station connection to retry the cloud. Local readings become unavailable until a new complete sample arrives. Leave blank or enter 0 to keep local readings uninterrupted. Otherwise enter delays in minutes, for example 1, 5, 15, 60. The last delay repeats. Up to 3 forced reconnects per 15 minutes.",
         "data": {
           "cloud_broker": "Station’s BLUETTI server",
           "allow_remote": "I authorize data transmission and remote commands",
@@ -120,7 +120,7 @@
       "invalid_router_network": "Check the incoming interface and local receiver address.",
       "direct_dns_confirmation_required": "Confirm the DNS/DHCP configuration first.",
       "consent_required": "Enabling the proxy requires explicit permission.",
-      "invalid_watchdog": "Enter comma-separated positive numbers in minutes (for example: 0.1, 0.5, 1, 2, 5, 15, 60). Enter 0 or leave empty to disable."
+      "invalid_watchdog": "Enter 0, leave blank or enter delays between 0.05 and 1440 minutes. Separate values with commas and use a decimal point, for example 0.5, 5, 15."
     }
   },
   "selector": {

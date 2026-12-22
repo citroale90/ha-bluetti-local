@@ -5,6 +5,7 @@ The official state/device/callback model is retained for push sensor updates.
 """
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import datetime, timezone
 import time
@@ -56,7 +57,10 @@ class BluettiDevice:
         self.last_output_status = None
         self.output_report_cycle = None
         self.valid_output_samples = 0
+        self.cloud_status = {"state": "off"}
+        self.cloud_callbacks: set[Callable[[], None]] = set()
         self._last_cloud_notify: float | None = None
+        self._cloud_update: asyncio.TimerHandle | None = None
         self.discovery = Discovery(self)
 
     def get_state(self, fn_code):
@@ -75,11 +79,31 @@ class BluettiDevice:
         for callback in tuple(self._callbacks):
             callback()
 
+    def publish_cloud_updates(self):
+        """Publish transitions even before the first local reading."""
+        if self._cloud_update is not None:
+            self._cloud_update.cancel()
+            self._cloud_update = None
+        self._last_cloud_notify = None
+        for callback in tuple(self.cloud_callbacks):
+            callback()
+
+    def _publish_activity(self):
+        self.publish_cloud_updates()
+        self._last_cloud_notify = self._clock()
+
     def notify_cloud_activity(self):
-        now = self._clock()
-        if self._last_cloud_notify is None or now - self._last_cloud_notify >= CLOUD_NOTIFY_DEBOUNCE:
-            self._last_cloud_notify = now
-            self.publish_updates()
+        """Coalesce bursts and deliver the last event without touching measurements."""
+        if not self.cloud_callbacks or self._cloud_update is not None:
+            return
+        if self._last_cloud_notify is not None:
+            remaining = CLOUD_NOTIFY_DEBOUNCE - (self._clock() - self._last_cloud_notify)
+            if remaining > 0:
+                self._cloud_update = asyncio.get_running_loop().call_later(
+                    remaining, self._publish_activity
+                )
+                return
+        self._publish_activity()
 
     @property
     def online(self):

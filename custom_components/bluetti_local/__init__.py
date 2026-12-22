@@ -12,14 +12,13 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN, CONF_NAME, CONF_SERIAL, CONF_DEVICE_IP, CONF_LISTEN_HOST, CONF_LISTEN_PORT, CONF_DNS_PORT, DEFAULT_DNS_PORT
-from .cloud import approved_broker
-from .config_flow import parse_watchdog_delays
+from .cloud import approved_broker, watchdog_delays_for
 from .models import BluettiDevice
 from .server import LocalReceiver, registered_device
 from .network import RouterManager
 from .netfilter import RouterRules
 from .const import (SUPPORTED_MODELS, CONF_NETWORK_MODE, NETWORK_AUTOMATIC, NETWORK_MANUAL, NETWORK_DIRECT,
-                    CONF_DNS_SOURCE, DNS_EXTERNAL, CONF_CLOUD_WATCHDOG)
+                    CONF_DNS_SOURCE, DNS_EXTERNAL)
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
@@ -48,7 +47,7 @@ async def async_setup_entry(hass, entry: ConfigEntry) -> bool:
                              entry_id=entry.entry_id, direct_dns=direct,external_dns=direct and config.get(CONF_DNS_SOURCE)==DNS_EXTERNAL)
     receiver.set_broker(
         approved_broker(entry.options),
-        watchdog_delays=parse_watchdog_delays(entry.options.get(CONF_CLOUD_WATCHDOG, "")),
+        watchdog_delays=watchdog_delays_for(entry.options),
     )
     try:
         await receiver.start()
@@ -59,6 +58,7 @@ async def async_setup_entry(hass, entry: ConfigEntry) -> bool:
         if config.get(CONF_NETWORK_MODE, NETWORK_MANUAL) == NETWORK_AUTOMATIC:
             manager = RouterManager(hass, entry.unique_id, config, device)
             entry.runtime_data.router = manager
+            receiver.verifying_network = lambda: manager.phase in ("starting", "verifying")
             await manager.start()
             async def stop_router(event):
                 await manager.stop(remove=True)
@@ -80,7 +80,7 @@ async def _async_options_updated(hass, entry):
     if local_config(new) == entry.runtime_data.local_config:
         entry.runtime_data.receiver.set_broker(
             approved_broker(entry.options),
-            watchdog_delays=parse_watchdog_delays(entry.options.get(CONF_CLOUD_WATCHDOG, "")),
+            watchdog_delays=watchdog_delays_for(entry.options),
         )
         device = entry.runtime_data.device
         compact = entry.options.get("compact_history") is True

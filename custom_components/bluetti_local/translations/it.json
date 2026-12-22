@@ -94,7 +94,7 @@
       },
       "consent": {
         "title": "Autorizza il collegamento al cloud",
-        "description": "Il traffico Wi-Fi di {device_ip} passa anche a BLUETTI via TCP 18760 senza cifratura TLS. Include identificativi, autenticazione e misure. L’app può inviare comandi, anche alle uscite. Home Assistant continua a leggere via Wi-Fi. Scegli solo il server della batteria. Il consenso resta attivo dopo i riavvii finché lo disattivi.\n\nPer la riconnessione automatica al server cloud in caso di perdita di connessione (watchdog), imposta una sequenza di pause in minuti, ad esempio: 0.1, 0.5, 1, 2, 5, 15, 60. Lascia vuoto o inserisci 0 per disattivare.",
+        "description": "Il traffico Wi-Fi di {device_ip} passa anche a BLUETTI via TCP 18760 senza cifratura TLS. Include identificativi, autenticazione e misure. L’app può inviare comandi, anche alle uscite. Home Assistant continua a leggere via Wi-Fi. Scegli solo il server della batteria. Il consenso resta attivo dopo i riavvii finché lo disattivi.\n\nIl watchdog facoltativo chiude la connessione della batteria per riprovare il cloud. Le letture locali diventano indisponibili fino al prossimo campione completo. Per evitare interruzioni lascia vuoto o inserisci 0. Altrimenti indica le pause in minuti, ad esempio 1, 5, 15, 60. L’ultima pausa si ripete. Sono consentite al massimo 3 riconnessioni forzate ogni 15 minuti.",
         "data": {
           "cloud_broker": "Server BLUETTI della batteria",
           "allow_remote": "Autorizzo l’invio dei dati e i comandi remoti",
@@ -120,7 +120,7 @@
       "invalid_router_network": "Controlla l’interfaccia LAN e l’indirizzo locale del ricevitore.",
       "direct_dns_confirmation_required": "Conferma prima la configurazione DNS/DHCP.",
       "consent_required": "Per attivare il proxy serve il consenso esplicito.",
-      "invalid_watchdog": "Inserisci numeri positivi in minuti separati da virgola (ad esempio: 0.1, 0.5, 1, 2, 5, 15, 60). Inserisci 0 o lascia vuoto per disattivare."
+      "invalid_watchdog": "Inserisci 0, lascia vuoto o indica pause tra 0.05 e 1440 minuti. Usa il punto per i decimali e separa i valori con la virgola, ad esempio 0.5, 5, 15."
     }
   },
   "selector": {
