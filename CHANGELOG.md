@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.5.2 — 2026-12-22 (preview)
+## 0.5.2 — 2026-12-22
+
+Promoted to a stable release on 2026-12-28 with the original tag and unchanged installation files.
 
 - Keep local telemetry independent of broker writes. Bound queued frames, preserve MQTT acknowledgements on fallback and enable TCP_NODELAY.
 - Add an optional cloud watchdog, off by default. It retries only on a fresh station session, protects incomplete readings and limits forced disconnects to three per 15 minutes. Each retry interrupts local readings until the next complete sample.

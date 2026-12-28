@@ -2,7 +2,7 @@
 
 [Documentazione italiana](README.md) · [Network setup](docs/network.md)
 
-**Preview 0.5.2** supports the Elite 30 V2 (EL30V2) and Premium 30 V2 (PR30V2). Home Assistant receives local Wi-Fi measurements. This integration is derived in part from BLUETTI 1.0.5 and uses its own `bluetti_local` domain.
+**[Version 0.5.2](https://github.com/citroale90/ha-bluetti-local/releases/tag/v0.5.2)** supports the Elite 30 V2 (EL30V2) and Premium 30 V2 (PR30V2). Home Assistant receives local Wi-Fi measurements. This integration is derived in part from BLUETTI 1.0.5 and uses its own `bluetti_local` domain.
 
 ## Compact history
 
@@ -73,7 +73,7 @@ There are no writable AC/DC output switches, firmware actions, reboot commands o
 
 [Open BLUETTI Local Wi-Fi in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=citroale90&repository=ha-bluetti-local&category=integration)
 
-Open **Settings → Marketplace** in Home Assistant 2026.11 or newer, or HACS in 2026.10.4. Add `https://github.com/citroale90/ha-bluetti-local` as a custom repository of type **Integration**. Enable pre-releases for 0.5.2, download **BLUETTI Local Wi-Fi** and restart Home Assistant. The link can be used before catalog inclusion.
+Open **Settings → Marketplace** in Home Assistant 2026.11 or newer, or HACS in 2026.10.4. Search for **BLUETTI Local Wi-Fi**. If it is missing, add `https://github.com/citroale90/ha-bluetti-local` as a custom repository of type **Integration**. Download **BLUETTI Local Wi-Fi** and restart Home Assistant.
 
 For a manual installation, copy `custom_components/bluetti_local` into your Home Assistant configuration's `custom_components` directory and restart Home Assistant.
 

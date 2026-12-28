@@ -2,7 +2,7 @@
 
 [English documentation](README.en.md) · [Configurazione di rete](docs/network.md)
 
-**Anteprima 0.5.2** per Elite 30 V2 (EL30V2) e Premium 30 V2 (PR30V2). Home Assistant riceve le misure tramite Wi-Fi. Il componente deriva in parte dall’integrazione ufficiale BLUETTI 1.0.5.
+**[Versione 0.5.2](https://github.com/citroale90/ha-bluetti-local/releases/tag/v0.5.2)** per Elite 30 V2 (EL30V2) e Premium 30 V2 (PR30V2). Home Assistant riceve le misure tramite Wi-Fi. Il componente deriva in parte dall’integrazione ufficiale BLUETTI 1.0.5.
 
 ## Storico compatto
 
@@ -103,8 +103,8 @@ Questa versione espone il monitoraggio. Non registra servizi, pulsanti, interrut
 [Apri BLUETTI Local Wi-Fi in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=citroale90&repository=ha-bluetti-local&category=integration)
 
 1. Da Home Assistant 2026.11 apri **Impostazioni → Marketplace**. Sulla 2026.10.4 usa HACS.
-2. Aggiungi `https://github.com/citroale90/ha-bluetti-local` come repository personalizzato di tipo **Integrazione**.
-3. Per la 0.5.2 abilita le versioni in anteprima, scarica **BLUETTI Local Wi-Fi** e riavvia Home Assistant.
+2. Cerca **BLUETTI Local Wi-Fi**. Se non compare, aggiungi `https://github.com/citroale90/ha-bluetti-local` come repository personalizzato di tipo **Integrazione**.
+3. Scarica **BLUETTI Local Wi-Fi** e riavvia Home Assistant.
 4. Aggiungi l’integrazione e scegli **DNS diretto**, **Automatica** o **Manuale**.
 
 La versione minima supportata è Home Assistant **2026.10.4**. Il collegamento consente l’installazione come repository personalizzato anche prima dell’inclusione nel catalogo.
